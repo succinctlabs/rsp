@@ -87,10 +87,7 @@ reth-ethereum-primitives = { git = "https://github.com/paradigmxyz/reth", tag = 
 evm2 = { git = "https://github.com/alloy-rs/evm2", rev = "66687c18b34d3bdbb899f5eb7605070615c03475", default-features = false, features = ["block"] }
 
 # revm
-revm = { version = "38.0.0", features = [
-    "serde",
-    "bn",
-], default-features = false }
+revm = { version = "38.0.0", features = ["serde"], default-features = false }
 revm-bytecode = { version = "10.0.0", default-features = false }
 revm-state = { version = "11.0.0", default-features = false }
 revm-primitives = { version = "23.0.0", features = [

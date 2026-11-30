@@ -38,14 +38,14 @@ reth-evm-ethereum.workspace = true
 reth-errors.workspace = true
 reth-chainspec.workspace = true
 
-# revm
+# execution
+evm2 = { workspace = true, features = ["bn"] }
 revm.workspace = true
 revm-primitives.workspace = true
 kzg-rs.workspace = true
 
 # alloy
 alloy-eips.workspace = true
-evm2.workspace = true
 alloy-primitives.workspace = true
 alloy-consensus.workspace = true
 alloy-network.workspace = true
