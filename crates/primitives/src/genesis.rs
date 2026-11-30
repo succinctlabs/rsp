@@ -72,7 +72,13 @@ impl TryFrom<StoredGenesis> for Genesis {
             StoredGenesis::Sepolia => Ok(Self::Sepolia),
             StoredGenesis::Holesky => Ok(Self::Holesky),
             StoredGenesis::Linea => Ok(Self::Linea),
-            StoredGenesis::Custom(config) => Ok(Self::Custom(config)),
+            StoredGenesis::Custom(mut config) => {
+                // Alloy 2.0 stored this fork timestamp among the unknown JSON fields.
+                if let Some(timestamp) = config.extra_fields.remove("bogotaTime") {
+                    config.bogota_time = alloy_serde::quantity::opt::deserialize(timestamp)?;
+                }
+                Ok(Self::Custom(config))
+            }
             StoredGenesis::CustomJson(json) => Ok(Self::Custom(serde_json::from_str(&json)?)),
         }
     }
@@ -193,6 +199,14 @@ mod tests {
     use alloy_eips::eip7840::BlobParams;
 
     use crate::genesis::{genesis_from_json, Genesis, OP_SEPOLIA_GENESIS_JSON};
+
+    #[test]
+    fn reads_bogota_time_from_legacy_custom_genesis() {
+        // Written by RSP at 1196d33 from the same JSON using bincode 1.3.3.
+        let cached = include_bytes!("../tests/fixtures/legacy-custom-bogota.bin");
+        let fresh: Genesis = r#"{"chainId":424242,"bogotaTime":1234}"#.parse().unwrap();
+        assert_eq!(bincode::deserialize::<Genesis>(cached).unwrap(), fresh);
+    }
 
     #[test]
     fn preserves_bogota_time_in_custom_genesis() {
