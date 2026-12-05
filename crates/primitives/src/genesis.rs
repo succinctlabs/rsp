@@ -15,10 +15,12 @@ use serde::{Deserialize, Serialize, Serializer};
 
 use crate::error::ChainSpecError;
 
+mod legacy_config;
+
 pub const OP_SEPOLIA_GENESIS_JSON: &str = include_str!("../../../bin/host/genesis/11155420.json");
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-#[serde(try_from = "StoredGenesis<'de>")]
+#[serde(try_from = "StoredGenesis")]
 #[allow(clippy::large_enum_variant)]
 pub enum Genesis {
     Mainnet,
@@ -30,12 +32,13 @@ pub enum Genesis {
 #[derive(Serialize, Deserialize)]
 #[serde(rename = "Genesis")]
 #[allow(clippy::large_enum_variant)]
-enum StoredGenesis<'a> {
+enum StoredGenesis {
     Mainnet,
     Sepolia,
     Holesky,
     Linea,
-    Custom(alloy_genesis::serde_bincode_compat::ChainConfig<'a>),
+    Custom(#[serde(with = "legacy_config::LegacyConfig")] ChainConfig),
+    CustomJson(String),
 }
 
 impl Serialize for Genesis {
@@ -43,22 +46,34 @@ impl Serialize for Genesis {
         match self {
             Self::Mainnet => StoredGenesis::Mainnet,
             Self::Sepolia => StoredGenesis::Sepolia,
-            Self::Custom(config) => StoredGenesis::Custom(config.into()),
+            Self::Custom(config) if config.bogota_time.is_none() => {
+                StoredGenesis::Custom(config.clone())
+            }
+            Self::Custom(config) => StoredGenesis::CustomJson(
+                serde_json::to_string(config).map_err(serde::ser::Error::custom)?,
+            ),
         }
         .serialize(serializer)
     }
 }
 
-impl TryFrom<StoredGenesis<'_>> for Genesis {
+impl TryFrom<StoredGenesis> for Genesis {
     type Error = ChainSpecError;
 
-    fn try_from(stored: StoredGenesis<'_>) -> Result<Self, Self::Error> {
+    fn try_from(stored: StoredGenesis) -> Result<Self, Self::Error> {
         match stored {
             StoredGenesis::Mainnet => Ok(Self::Mainnet),
             StoredGenesis::Sepolia => Ok(Self::Sepolia),
             StoredGenesis::Holesky => Err(ChainSpecError::ChainNotSupported(17000)),
             StoredGenesis::Linea => Err(ChainSpecError::ChainNotSupported(59144)),
-            StoredGenesis::Custom(config) => Ok(Self::Custom(config.into())),
+            StoredGenesis::Custom(mut config) => {
+                // Alloy 2.0 stored this fork timestamp among the unknown JSON fields.
+                if let Some(timestamp) = config.extra_fields.remove("bogotaTime") {
+                    config.bogota_time = alloy_serde::quantity::opt::deserialize(timestamp)?;
+                }
+                Ok(Self::Custom(config))
+            }
+            StoredGenesis::CustomJson(json) => Ok(Self::Custom(serde_json::from_str(&json)?)),
         }
     }
 }
@@ -161,6 +176,14 @@ mod tests {
     };
 
     #[test]
+    fn reads_bogota_time_from_legacy_custom_genesis() {
+        // Written by RSP at 1196d33 from the same JSON using bincode 1.3.3.
+        let cached = include_bytes!("../tests/fixtures/legacy-custom-bogota.bin");
+        let fresh: Genesis = r#"{"chainId":424242,"bogotaTime":1234}"#.parse().unwrap();
+        assert_eq!(bincode::deserialize::<Genesis>(cached).unwrap(), fresh);
+    }
+
+    #[test]
     fn retired_chains_are_rejected_by_id_and_by_stored_tag() {
         for (tag, id) in [(2_u32, 17000), (3, 59144)] {
             assert!(
@@ -178,6 +201,14 @@ mod tests {
         let genesis: Genesis = bincode::deserialize(old).unwrap();
         assert_eq!(genesis, r#"{"chainId":424242}"#.parse().unwrap());
         assert_eq!(bincode::serialize(&genesis).unwrap().as_slice(), old);
+    }
+
+    #[test]
+    fn preserves_bogota_time_in_custom_genesis() {
+        let genesis: Genesis = r#"{"chainId":424242,"bogotaTime":1234}"#.parse().unwrap();
+        let bytes = bincode::serialize(&genesis).unwrap();
+        assert_eq!(&bytes[..4], &5_u32.to_le_bytes());
+        assert_eq!(bincode::deserialize::<Genesis>(&bytes).unwrap(), genesis);
     }
 
     #[test]
