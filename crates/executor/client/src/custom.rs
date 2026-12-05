@@ -1,22 +1,13 @@
 //! Ethereum execution with guest cycle reporting and the RSP KZG verifier.
 
-use alloy_primitives::Address;
 #[cfg(target_os = "zkvm")]
 use evm2::interpreter::Interpreter;
-use evm2::{env::BlockEnv, BaseEvmTypes, Crypto, EvmTypesHost, Inspector, PrecompileHalt, SpecId};
+use evm2::{BaseEvmTypes, Crypto, EvmTypesHost, Inspector, PrecompileHalt, SpecId};
 use kzg_rs::{Bytes32, Bytes48, KzgProof, KzgSettings};
 use reth_evm_ethereum::EvmFactory;
 
 #[derive(Debug, Clone, Default)]
-pub struct CustomEvmFactory {
-    custom_beneficiary: Option<Address>,
-}
-
-impl CustomEvmFactory {
-    pub fn new(custom_beneficiary: Option<Address>) -> Self {
-        Self { custom_beneficiary }
-    }
-}
+pub struct CustomEvmFactory;
 
 impl EvmFactory for CustomEvmFactory {
     type Types = BaseEvmTypes;
@@ -24,13 +15,6 @@ impl EvmFactory for CustomEvmFactory {
 
     fn spec_id(&self, spec: SpecId) -> SpecId {
         spec
-    }
-
-    fn block_env(&self, mut block: BlockEnv) -> BlockEnv {
-        if let Some(beneficiary) = self.custom_beneficiary {
-            block.beneficiary = beneficiary;
-        }
-        block
     }
 
     fn tx_registry(
@@ -135,6 +119,27 @@ impl<T: EvmTypesHost> Inspector<T> for OpCodeTrackingInspector {
     #[cfg(target_os = "zkvm")]
     fn step_end(&mut self, _: &mut Interpreter<'_, '_, T>) {
         println!("cycle-tracker-report-end: opcode-{}", self.current);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloy_consensus::Header;
+    use alloy_primitives::Address;
+    use evm2::evm::{Db, EmptyDB};
+    use reth_evm::{BlockExecutorFactory, ConfigureEvm};
+    use reth_evm_ethereum::EthEvmConfig;
+
+    #[test]
+    fn preserves_header_beneficiary() {
+        let config = EthEvmConfig::new_with_evm_factory(
+            reth_chainspec::MAINNET.clone(),
+            super::CustomEvmFactory,
+        );
+        let header = Header { beneficiary: Address::repeat_byte(0x11), ..Default::default() };
+        let env = config.evm_env(&header).unwrap();
+        let evm = config.executor_factory.evm_with_env(Db::new(EmptyDB::default()), env);
+        assert_eq!(evm.block().beneficiary, header.beneficiary);
     }
 }
 

@@ -7,7 +7,6 @@ use reth_chainspec::ChainSpec;
 use reth_evm::ConfigureEvm;
 use reth_evm_ethereum::EthEvmConfig;
 use reth_primitives_traits::Block;
-use revm_primitives::Address;
 use rsp_mpt::StateTries;
 
 use crate::{
@@ -113,7 +112,7 @@ where
             )
         })?;
 
-        // Verify the state root after applying the block changes.
+        // Verify the state root after applying the block to the authenticated prestate.
         let state_root = profile_report!(COMPUTE_STATE_ROOT, {
             #[cfg(not(feature = "arena"))]
             {
@@ -136,14 +135,11 @@ where
 }
 
 impl EthClientExecutor {
-    pub fn eth(chain_spec: Arc<ChainSpec>, custom_beneficiary: Option<Address>) -> Self {
+    pub fn eth(chain_spec: Arc<ChainSpec>) -> Self {
         install_crypto(CustomCrypto::default());
 
         Self {
-            evm_config: EthEvmConfig::new_with_evm_factory(
-                chain_spec.clone(),
-                CustomEvmFactory::new(custom_beneficiary),
-            ),
+            evm_config: EthEvmConfig::new_with_evm_factory(chain_spec.clone(), CustomEvmFactory),
             block_factory: |config| &config.executor_factory,
             chain_spec,
         }
