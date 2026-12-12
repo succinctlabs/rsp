@@ -45,6 +45,7 @@
     "node": ">=18.0"
   },
   "resolutions": {
-    "webpack": "5.98.0"
+    "webpack": "5.98.0",
+    "**/sockjs/websocket-driver": "0.8.3"
   }
 }
