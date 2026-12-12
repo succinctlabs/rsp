@@ -4,7 +4,6 @@ all-features = true
 [advisories]
 ignore = [
   { id = "RUSTSEC-2021-0141", reason = "dotenv, a direct dependency of rsp, continuous, ethproofs and rsp-host-executor. Switching to dotenvy removes it." },
-  { id = "RUSTSEC-2024-0363", reason = "sqlx 0.7, a direct dependency of continuous. Upgrading sqlx to 0.8.1 removes it." },
   { id = "RUSTSEC-2025-0141", reason = "bincode, used by ethproofs, rsp-host-executor and most SP1 crates. Both must move to a maintained serializer." },
   { id = "RUSTSEC-2026-0387", allow = ["elliptic-curve@0.13.8"], expiry = "2027-03-13", reason = "RSP recovers signatures from public transactions. Reassess before signing with private keys. Remove when both lockfiles use patched crypto-bigint versions (succinctlabs/sp1#3095)." },
   { id = "RUSTSEC-2026-0620", allow = ["sp1-curves@6.10.0"], expiry = "2027-03-13", reason = "The host pins stable Rust, which excludes the affected AVX-512 backend in curve25519-dalek 4.1.3. Remove after adopting the SP1 fix (succinctlabs/sp1#3059)." },
